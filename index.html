@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111318"><meta name="description" content="INSYGHT PRINTING SERVICES Job Order Scheduler">
+  <title>INSYGHT PRINTING SERVICES | Job Order Scheduler</title>
+  <link rel="icon" href="assets/insyght-logo.webp" type="image/webp"><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><img src="assets/insyght-logo.webp" alt="INSYGHT Printing Services logo"><div><strong>INSYGHT</strong><span>PRINTING SERVICES</span></div></div>
+    <div class="workspace-label">WORKSPACE</div>
+    <nav class="nav-menu">
+      <button class="nav-link active" data-view="jobs"><span class="nav-icon">▤</span> Job Orders <span class="nav-count" id="navCount">0</span></button>
+      <button class="nav-link" data-view="calendar"><span class="nav-icon">▦</span> Schedule Overview</button>
+    </nav>
+    <div class="side-bottom"><div class="sync-card"><span class="sync-dot" id="sideSyncDot"></span><div><b id="sideSyncTitle">Local mode</b><small id="sideSyncText">Saved on this device</small></div></div><div class="side-footer">PRINT · DESIGN · CREATE<br><span>Job Order Scheduler</span></div></div>
+  </aside>
+  <main class="main-area">
+    <header class="topbar"><button class="mobile-menu" id="mobileMenu" aria-label="Open menu">☰</button><div class="crumb">Workspace <span>/</span> <b id="crumbPage">Job Orders</b></div><div class="top-actions"><span class="today-label" id="todayLabel"></span><button class="avatar" title="INSYGHT Printing Services">I</button></div></header>
+    <section class="content">
+      <div class="page-heading"><div><div class="eyebrow">PRINT MANAGEMENT</div><h1 id="pageTitle">Job Order Scheduler</h1><p>Organize every print job, track progress, and meet every deadline.</p></div><button class="primary-btn" id="addJobBtn"><span>＋</span> New Job Order</button></div>
+      <div class="stats-grid">
+        <article class="stat-card"><div class="stat-top"><span>Total Job Orders</span><span class="stat-icon purple">▤</span></div><strong id="totalStat">0</strong><small>All recorded jobs</small></article>
+        <article class="stat-card"><div class="stat-top"><span>In Progress</span><span class="stat-icon blue">◷</span></div><strong id="progressStat">0</strong><small>Currently being processed</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Completed</span><span class="stat-icon green">✓</span></div><strong id="completedStat">0</strong><small>Successfully finished</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Overdue</span><span class="stat-icon red">!</span></div><strong id="overdueStat">0</strong><small>Past their due date</small></article>
+      </div>
+      <section class="board-card" id="jobsView">
+        <div class="board-toolbar"><div><h2>All Job Orders</h2><p>Manage and monitor your printing tasks.</p></div><div class="toolbar-actions"><label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search job orders..."></label><select id="statusFilter" class="filter-select"><option value="all">All Status</option><option>Not Started</option><option>In Progress</option><option>For Approval</option><option>Completed</option><option>On Hold</option></select><button class="outline-btn" id="exportBtn">⇩ <span>Export CSV</span></button></div></div>
+        <div class="table-wrap"><table><thead><tr><th class="check-col"><input type="checkbox" id="selectAll" aria-label="Select all"></th><th>Task</th><th>Owner</th><th>Status <span class="info">ⓘ</span></th><th>Due date <span class="info">ⓘ</span></th><th>Timeline</th><th>Priority</th><th class="more-col">⋯</th></tr></thead><tbody id="jobsTable"><tr><td colspan="8" class="empty-state">No job orders yet. Click <b>New Job Order</b> to get started.</td></tr></tbody></table></div>
+        <div class="table-footer"><span id="resultCount">Showing 0 job orders</span><span>Changes are saved automatically</span></div>
+      </section>
+      <section class="board-card calendar-view hidden" id="calendarView"><div class="board-toolbar"><div><h2>Schedule Overview</h2><p>Upcoming job order deadlines.</p></div></div><div id="calendarList" class="calendar-list"></div></section>
+      <footer class="page-footer">© <span id="yearLabel"></span> INSYGHT PRINTING SERVICES <span>•</span> PRINT · DESIGN · CREATE</footer>
+    </section>
+  </main>
+</div>
+<div class="modal-backdrop hidden" id="jobModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal"><div class="modal-head"><div><div class="eyebrow">JOB ORDER DETAILS</div><h2 id="modalTitle">Create New Job Order</h2></div><button class="icon-btn" id="closeModal" aria-label="Close">×</button></div>
+<form id="jobForm"><input type="hidden" id="jobId"><div class="form-grid"><label class="field full">Task / Job Description <span>*</span><input id="taskInput" required maxlength="140" placeholder="e.g.  tarpaulin printing - Barangay Fiesta"></label><label class="field">Owner / Assigned To<input id="ownerInput" maxlength="80" placeholder="Name of staff"></label><label class="field">Status<select id="statusInput"><option>Not Started</option><option>In Progress</option><option>For Approval</option><option>Completed</option><option>On Hold</option></select></label><label class="field">Due Date<input id="dueInput" type="date"></label><label class="field">Priority<select id="priorityInput"><option>Normal</option><option>Low</option><option>High</option><option>Urgent</option></select></label><label class="field">Start Date<input id="startInput" type="date"></label><label class="field">Target Finish Date<input id="finishInput" type="date"></label><label class="field full">Notes / Instructions<textarea id="notesInput" rows="3" maxlength="1000" placeholder="Additional job details, size, quantity, customer instructions..."></textarea></label></div><div class="modal-actions"><button type="button" class="outline-btn" id="cancelModal">Cancel</button><button type="submit" class="primary-btn">Save Job Order</button></div></form></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body></html>

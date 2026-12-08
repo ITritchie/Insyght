@@ -1,0 +1,54 @@
+import { firebaseSettings } from './firebase-config.js';
+
+const $ = (id) => document.getElementById(id);
+const STORAGE_KEY = 'insyght-job-orders-v1';
+let jobs = [], db = null, auth = null, firebaseReady = false, unsubscribe = null, selected = new Set();
+const today = new Date(); today.setHours(0,0,0,0);
+
+$('todayLabel').textContent = new Intl.DateTimeFormat('en-PH',{weekday:'short',month:'short',day:'numeric',year:'numeric'}).format(new Date());
+$('yearLabel').textContent = new Date().getFullYear();
+
+function localLoad(){ try { jobs = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { jobs=[]; } render(); }
+function localSave(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(jobs)); }
+function setSync(mode, detail='') {
+  const dot=$('sideSyncDot'); dot.className='sync-dot '+(mode==='online'?'online':mode==='error'?'error':'');
+  $('sideSyncTitle').textContent=mode==='online'?'Cloud synced':mode==='connecting'?'Connecting…':mode==='error'?'Sync issue':'Local mode';
+  $('sideSyncText').textContent=detail || (mode==='online'?'Live updates enabled':mode==='error'?'Check Firebase setup':'Saved on this device');
+}
+function toast(msg){ const el=$('toast'); el.textContent=msg; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2600); }
+function safe(v=''){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmtDate(v){if(!v)return '—';const d=new Date(v+'T00:00:00');return d.toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'});}
+function daysBetween(a,b){return Math.ceil((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000);}
+function timeline(j){ if(!j.start && !j.finish)return '<span class="muted">Not set</span>'; const start=j.start?fmtDate(j.start):'—', finish=j.finish?fmtDate(j.finish):'—'; let pct=0; if(j.start&&j.finish){const total=Math.max(1,daysBetween(j.start,j.finish));pct=Math.max(0,Math.min(100,Math.round((daysBetween(j.start,new Date().toISOString().slice(0,10))/total)*100)));} if(j.status==='Completed')pct=100; return `<div class="timeline"><div class="timeline-dates"><span>${start}</span><span>${finish}</span></div><div class="progress-track"><i style="width:${pct}%"></i></div></div>`; }
+function render(){
+ const q=$('searchInput').value.toLowerCase(), filter=$('statusFilter').value;
+ const shown=jobs.filter(j=>(filter==='all'||j.status===filter)&&[j.task,j.owner,j.notes,j.status,j.priority].join(' ').toLowerCase().includes(q)).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+ $('jobsTable').innerHTML=shown.length?shown.map(j=>`<tr data-id="${safe(j.id)}"><td><input type="checkbox" class="row-check" data-id="${safe(j.id)}" ${selected.has(j.id)?'checked':''}></td><td><button class="task-link" data-edit="${safe(j.id)}">${safe(j.task)}</button>${j.notes?`<small class="task-note">${safe(j.notes)}</small>`:''}</td><td><span class="owner-cell"><span class="owner-avatar">${safe((j.owner||'?').trim().charAt(0).toUpperCase())}</span>${safe(j.owner||'Unassigned')}</span></td><td><span class="status-pill ${j.status.toLowerCase().replaceAll(' ','-')}"><i></i>${safe(j.status)}</span></td><td><span class="due-date ${j.due&&j.due<new Date().toISOString().slice(0,10)&&j.status!=='Completed'?'late':''}">${fmtDate(j.due)}</span></td><td>${timeline(j)}</td><td><span class="priority ${j.priority.toLowerCase()}"><i></i>${safe(j.priority)}</span></td><td><div class="row-menu-wrap"><button class="row-menu" data-menu="${safe(j.id)}" aria-label="Job actions">⋮</button><div class="row-dropdown hidden" id="menu-${safe(j.id)}"><button data-edit="${safe(j.id)}">Edit job</button><button class="delete-action" data-delete="${safe(j.id)}">Delete job</button></div></div></td></tr>`).join(''):'<tr><td colspan="8" class="empty-state">No matching job orders. Add a new job or adjust your filters.</td></tr>';
+ const total=jobs.length, progress=jobs.filter(j=>j.status==='In Progress').length, completed=jobs.filter(j=>j.status==='Completed').length, overdue=jobs.filter(j=>j.due&&j.due<new Date().toISOString().slice(0,10)&&j.status!=='Completed').length;
+ $('totalStat').textContent=total;$('progressStat').textContent=progress;$('completedStat').textContent=completed;$('overdueStat').textContent=overdue;$('navCount').textContent=total;$('resultCount').textContent=`Showing ${shown.length} of ${total} job orders`;
+ $('calendarList').innerHTML=[...jobs].filter(j=>j.due).sort((a,b)=>a.due.localeCompare(b.due)).map(j=>`<div class="calendar-item"><div class="calendar-date"><b>${new Date(j.due+'T00:00:00').getDate()}</b><small>${new Date(j.due+'T00:00:00').toLocaleDateString('en-US',{month:'short'})}</small></div><div class="calendar-info"><b>${safe(j.task)}</b><small>${safe(j.owner||'Unassigned')} · ${safe(j.status)}</small></div><span class="priority ${j.priority.toLowerCase()}"><i></i>${safe(j.priority)}</span></div>`).join('')||'<div class="empty-state">No due dates scheduled yet.</div>';
+}
+function openModal(job=null){$('jobForm').reset();$('jobId').value=job?.id||'';$('modalTitle').textContent=job?'Edit Job Order':'Create New Job Order';$('taskInput').value=job?.task||'';$('ownerInput').value=job?.owner||'';$('statusInput').value=job?.status||'Not Started';$('dueInput').value=job?.due||'';$('priorityInput').value=job?.priority||'Normal';$('startInput').value=job?.start||'';$('finishInput').value=job?.finish||'';$('notesInput').value=job?.notes||'';$('jobModal').classList.remove('hidden');$('taskInput').focus();}
+function closeModal(){$('jobModal').classList.add('hidden');}
+async function persist(job, isNew){
+ if(firebaseReady){try{const {doc,setDoc,serverTimestamp}=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');const data={...job,updatedAt:serverTimestamp()};await setDoc(doc(db,'jobOrders',job.id),data,{merge:true});return;}catch(e){console.error(e);toast('Cloud save failed. Saved locally on this device.');setSync('error','Cloud save failed');}}
+ if(isNew)jobs.push(job);else jobs=jobs.map(x=>x.id===job.id?job:x);localSave();render();
+}
+async function removeJob(id){if(!confirm('Delete this job order? This cannot be undone.'))return;if(firebaseReady){try{const {doc,deleteDoc}=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');await deleteDoc(doc(db,'jobOrders',id));}catch(e){console.error(e);toast('Could not delete from cloud.');return;}}else{jobs=jobs.filter(j=>j.id!==id);localSave();render();}selected.delete(id);toast('Job order deleted.');}
+$('jobForm').addEventListener('submit',async e=>{e.preventDefault();const id=$('jobId').value;const job={id:id||crypto.randomUUID(),task:$('taskInput').value.trim(),owner:$('ownerInput').value.trim(),status:$('statusInput').value,due:$('dueInput').value,priority:$('priorityInput').value,start:$('startInput').value,finish:$('finishInput').value,notes:$('notesInput').value.trim(),createdAt:id?(jobs.find(x=>x.id===id)?.createdAt||Date.now()):Date.now()};if(!job.task)return;await persist(job,!id);closeModal();toast(id?'Job order updated.':'Job order added.');});
+$('addJobBtn').onclick=()=>openModal();$('closeModal').onclick=closeModal;$('cancelModal').onclick=closeModal;$('jobModal').addEventListener('click',e=>{if(e.target===$('jobModal'))closeModal();});
+$('searchInput').addEventListener('input',render);$('statusFilter').addEventListener('change',render);
+$('jobsTable').addEventListener('click',e=>{const edit=e.target.closest('[data-edit]'),del=e.target.closest('[data-delete]'),menu=e.target.closest('[data-menu]');if(edit){const j=jobs.find(x=>x.id===edit.dataset.edit);if(j)openModal(j);}if(del)removeJob(del.dataset.delete);if(menu){document.querySelectorAll('.row-dropdown').forEach(x=>x.classList.add('hidden'));$('menu-'+menu.dataset.menu).classList.toggle('hidden');}});
+$('jobsTable').addEventListener('change',e=>{if(e.target.classList.contains('row-check')){e.target.checked?selected.add(e.target.dataset.id):selected.delete(e.target.dataset.id);}});
+$('selectAll').onchange=e=>{document.querySelectorAll('.row-check').forEach(c=>{c.checked=e.target.checked;e.target.checked?selected.add(c.dataset.id):selected.delete(c.dataset.id);});};
+$('exportBtn').onclick=()=>{if(!jobs.length){toast('There are no job orders to export.');return;}const cols=['Task','Owner','Status','Due Date','Start Date','Target Finish','Priority','Notes'];const rows=jobs.map(j=>[j.task,j.owner,j.status,j.due,j.start,j.finish,j.priority,j.notes]);const csv=[cols,...rows].map(r=>r.map(v=>'"'+String(v||'').replaceAll('"','""')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}));a.download='insyght-job-orders.csv';a.click();URL.revokeObjectURL(a.href);};
+function switchView(view){const cal=view==='calendar';$('jobsView').classList.toggle('hidden',cal);$('calendarView').classList.toggle('hidden',!cal);$('pageTitle').textContent=cal?'Schedule Overview':'Job Order Scheduler';$('crumbPage').textContent=cal?'Schedule Overview':'Job Orders';document.querySelectorAll('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.view===view));}
+document.querySelectorAll('.nav-link').forEach(b=>b.onclick=()=>switchView(b.dataset.view));$('mobileMenu').onclick=()=>$('sidebar').classList.toggle('open');
+document.addEventListener('click',e=>{if(!e.target.closest('.row-menu-wrap'))document.querySelectorAll('.row-dropdown').forEach(x=>x.classList.add('hidden'));});
+
+async function connectFirebase(){
+ const cfg=firebaseSettings.config; if(!firebaseSettings.enabled||!cfg.apiKey||cfg.apiKey.includes('PASTE_')||!cfg.projectId||cfg.projectId.includes('YOUR_')){localLoad();setSync('local','Saved on this device · Firebase not configured');return;}
+ try{setSync('connecting','Connecting to shared cloud database');const [{initializeApp},{getAuth,signInAnonymously,onAuthStateChanged},{getFirestore,collection,onSnapshot}]=await Promise.all([import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')]);const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);await signInAnonymously(auth);onAuthStateChanged(auth,user=>{if(!user){setSync('error','Authentication required');return;}if(unsubscribe)unsubscribe();unsubscribe=onSnapshot(collection(db,'jobOrders'),snap=>{jobs=snap.docs.map(d=>({id:d.id,...d.data()}));localStorage.setItem(STORAGE_KEY,JSON.stringify(jobs));firebaseReady=true;render();setSync('online','Live sync active across devices');},err=>{console.error(err);setSync('error','Firestore connection error');});});
+ }catch(e){console.error(e);localLoad();setSync('error','Firebase setup incomplete · using local mode');toast('Cloud connection unavailable. Local mode is active.');}
+}
+connectFirebase();
